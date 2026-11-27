@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore ToolMesh.sln
+      - run: dotnet build ToolMesh.sln --configuration Release --no-restore
+      - run: dotnet test ToolMesh.sln --configuration Release --no-build
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.10.0
+      - run: tofu fmt -recursive infrastructure/azure
+      - run: tofu init -backend=false -input=false
+        working-directory: infrastructure/azure
+      - run: tofu validate -no-color
+        working-directory: infrastructure/azure
+
+  containers:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, infrastructure]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker build --file infrastructure/docker/api.Dockerfile --tag toolmesh-api:ci .
+      - run: docker build --file infrastructure/docker/worker.Dockerfile --tag toolmesh-worker:ci .
+      - run: docker build --file infrastructure/docker/migrate.Dockerfile --tag toolmesh-migrate:ci .
+      - run: docker build --file infrastructure/docker/frontend.Dockerfile --tag toolmesh-frontend:ci .
+      - uses: aquasecurity/trivy-action@0.31.0
+        with:
+          image-ref: toolmesh-api:ci
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@0.31.0
+        with:
+          image-ref: toolmesh-worker:ci
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@0.31.0
+        with:
+          image-ref: toolmesh-migrate:ci
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@0.31.0
+        with:
+          image-ref: toolmesh-frontend:ci
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - name: Start the complete local stack
+        run: docker compose up --build --detach
+      - name: Smoke test readiness and browser authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          api_url=http://127.0.0.1:8080
+          frontend_url=http://127.0.0.1:5173
+          ready=false
+          for attempt in $(seq 1 90); do
+            api_status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$api_url/api/v1/health/ready" || true)
+            frontend_status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$frontend_url/healthz" || true)
+            if [ "$api_status" = "200" ] && [ "$frontend_status" = "200" ]; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" != true ]; then
+            echo "The local API or frontend did not become ready" >&2
+            exit 1
+          fi
+
+          email="ci-${GITHUB_RUN_ID}@example.test"
+          cookie_jar=$(mktemp)
+          register_response=$(mktemp)
+          profile_response=$(mktemp)
+          refresh_response=$(mktemp)
+          trap 'rm -f "$cookie_jar" "$register_response" "$profile_response" "$refresh_response"' EXIT
+
+          curl --fail-with-body --silent --show-error \
+            --cookie-jar "$cookie_jar" \
+            --header 'Content-Type: application/json' \
+            --data "{\"firstName\":\"CI\",\"lastName\":\"Smoke\",\"email\":\"$email\",\"password\":\"LocalCiPassword123!\"}" \
+            "$api_url/api/v1/auth/register" > "$register_response"
+          access_token=$(jq -er '.accessToken' "$register_response")
+
+          curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $access_token" \
+            "$api_url/api/v1/auth/profile" | jq -e --arg email "$email" \
+              '.email == $email and .firstName == "CI" and .lastName == "Smoke"'
+
+          curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $access_token" \
+            --header 'Content-Type: application/json' \
+            --data '{"firstName":"CI Updated","lastName":"Smoke Test"}' \
+            --request PUT "$api_url/api/v1/auth/profile" > "$profile_response"
+          jq -e --arg email "$email" \
+            '.email == $email and .firstName == "CI Updated" and .lastName == "Smoke Test"' \
+            "$profile_response"
+
+          curl --fail-with-body --silent --show-error \
+            --cookie "$cookie_jar" \
+            --cookie-jar "$cookie_jar" \
+            --request POST "$api_url/api/v1/auth/refresh" > "$refresh_response"
+          jq -e --arg previous_token "$access_token" \
+            '.accessToken != $previous_token' "$refresh_response"
+      - name: Show local stack logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=100
+      - name: Stop the local stack
+        if: always()
+        run: docker compose down

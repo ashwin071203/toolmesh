@@ -1,0 +1,51 @@
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/api.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${API_TLS_CERT_PASSWORD:?Set API_TLS_CERT_PASSWORD in .env}
+      Jwt__Key: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      IntegrationCredentials__EncryptionKey: ${IntegrationCredentials__EncryptionKey:?Set IntegrationCredentials__EncryptionKey in .env}
+      Integrations__GitHub__RedirectUri: ${PUBLIC_HTTPS_BASE_URL:-https://localhost:5173}/api/v1/integrations/github/callback
+      Integrations__Gmail__RedirectUri: ${PUBLIC_HTTPS_BASE_URL:-https://localhost:5173}/api/v1/integrations/gmail/callback
+      Integrations__GoogleDrive__RedirectUri: ${PUBLIC_HTTPS_BASE_URL:-https://localhost:5173}/api/v1/integrations/googledrive/callback
+      Integrations__Slack__RedirectUri: ${PUBLIC_HTTPS_BASE_URL:-https://localhost:5173}/api/v1/integrations/slack/callback
+      Integrations__Notion__RedirectUri: ${PUBLIC_HTTPS_BASE_URL:-https://localhost:5173}/api/v1/integrations/notion/callback
+      Integrations__FrontendCallbackUri: ${PUBLIC_HTTPS_BASE_URL:-https://localhost:5173}/
+    volumes:
+      - ${TLS_CERT_DIR:-./certs}:/https:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "--fail",
+          "--silent",
+          "--show-error",
+          "--cacert",
+          "/https/ca.crt",
+          "https://api:8443/api/v1/health/ready"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  frontend:
+    volumes:
+      - ${TLS_CERT_DIR:-./certs}:/etc/nginx/certs:ro
+      - ./infrastructure/docker/nginx.https.conf:/etc/nginx/templates/default.conf.template:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--quiet",
+          "--spider",
+          "--no-check-certificate",
+          "https://localhost:8080/healthz"
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10

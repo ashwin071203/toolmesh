@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 500" fill="none" role="img" aria-labelledby="t">
+  <title id="t">ToolMesh hub connecting business applications</title>
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#FFD60A" stop-opacity=".45"/>
+      <stop offset=".45" stop-color="#FFD60A" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#FFD60A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE45C"/>
+      <stop offset=".55" stop-color="#FFD60A"/>
+      <stop offset="1" stop-color="#F5B400"/>
+    </linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232327"/>
+      <stop offset="1" stop-color="#141416"/>
+    </linearGradient>
+    <linearGradient id="wire" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFD60A" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#FFD60A" stop-opacity=".25"/>
+    </linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0V28" stroke="#FFFFFF" stroke-opacity=".05"/>
+    </pattern>
+    <style>
+      .wire { stroke: url(#wire); stroke-width: 2; stroke-dasharray: 6 8; animation: flow 1.6s linear infinite; }
+      .ring { stroke: #FFD60A; stroke-opacity: .18; stroke-dasharray: 2 10; animation: spin 60s linear infinite; transform-origin: 280px 250px; }
+      .ring.r2 { animation-direction: reverse; animation-duration: 90s; stroke-opacity: .1; }
+      .core { animation: breathe 3.2s ease-in-out infinite; transform-origin: 280px 250px; }
+      @keyframes flow { to { stroke-dashoffset: -28; } }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes breathe { 50% { transform: scale(1.04); } }
+      @media (prefers-reduced-motion: reduce) { .wire, .ring, .core { animation: none; } }
+    </style>
+  </defs>
+
+  <rect width="560" height="500" fill="url(#grid)"/>
+  <circle cx="280" cy="250" r="230" fill="url(#glow)"/>
+  <circle class="ring" cx="280" cy="250" r="170"/>
+  <circle class="ring r2" cx="280" cy="250" r="215"/>
+
+  <!-- wires: hub to each tile -->
+  <g>
+    <path id="w1" class="wire" d="M280 250 L120 110"/>
+    <path id="w2" class="wire" d="M280 250 L440 110"/>
+    <path id="w3" class="wire" d="M280 250 L490 260"/>
+    <path id="w4" class="wire" d="M280 250 L430 410"/>
+    <path id="w5" class="wire" d="M280 250 L130 400"/>
+    <path id="w6" class="wire" d="M280 250 L70 255"/>
+  </g>
+
+  <!-- travelling data pulses -->
+  <g fill="#FFE45C">
+    <circle r="4"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#w1"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="2.9s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#w2"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#w3"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="3.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#w4"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#w5"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="3.5s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#w6"/></animateMotion></circle>
+  </g>
+
+  <!-- app tiles -->
+  <g stroke="#3a3a40" stroke-width="1.5">
+    <!-- source control -->
+    <g transform="translate(86 76)">
+      <rect width="68" height="68" rx="18" fill="url(#tile)"/>
+      <g stroke="#FFD60A" stroke-width="3" stroke-linecap="round" fill="none">
+        <circle cx="24" cy="22" r="5"/><circle cx="24" cy="48" r="5"/><circle cx="45" cy="30" r="5"/>
+        <path d="M24 27v16M45 35c0 8-10 8-17 11"/>
+      </g>
+    </g>
+    <!-- mail -->
+    <g transform="translate(406 76)">
+      <rect width="68" height="68" rx="18" fill="url(#tile)"/>
+      <g stroke="#FFD60A" stroke-width="3" stroke-linejoin="round" fill="none">
+        <rect x="15" y="21" width="38" height="27" rx="4"/><path d="M16 23l18 14 18-14"/>
+      </g>
+    </g>
+    <!-- chat -->
+    <g transform="translate(456 226)">
+      <rect width="68" height="68" rx="18" fill="url(#tile)"/>
+      <g stroke="#FFD60A" stroke-width="3" stroke-linejoin="round" fill="none">
+        <path d="M16 20h36v22H32l-9 8v-8h-7z"/>
+      </g>
+      <g fill="#FFD60A" stroke="none"><circle cx="26" cy="31" r="2.5"/><circle cx="34" cy="31" r="2.5"/><circle cx="42" cy="31" r="2.5"/></g>
+    </g>
+    <!-- documents -->
+    <g transform="translate(396 376)">
+      <rect width="68" height="68" rx="18" fill="url(#tile)"/>
+      <g stroke="#FFD60A" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none">
+        <path d="M22 14h17l9 9v31H22z"/><path d="M39 14v9h9M28 34h14M28 42h14"/>
+      </g>
+    </g>
+    <!-- drive -->
+    <g transform="translate(96 366)">
+      <rect width="68" height="68" rx="18" fill="url(#tile)"/>
+      <g stroke="#FFD60A" stroke-width="3" stroke-linejoin="round" fill="none">
+        <path d="M27 16h14l14 24-7 12H20l-7-12z"/><path d="M27 16l14 24H13M41 16L20 52"/>
+      </g>
+    </g>
+    <!-- database / knowledge -->
+    <g transform="translate(36 221)">
+      <rect width="68" height="68" rx="18" fill="url(#tile)"/>
+      <g stroke="#FFD60A" stroke-width="3" fill="none">
+        <ellipse cx="34" cy="21" rx="15" ry="6"/><path d="M19 21v26c0 3 7 6 15 6s15-3 15-6V21M19 34c0 3 7 6 15 6s15-3 15-6"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- hub -->
+  <circle cx="280" cy="250" r="70" fill="#FFD60A" opacity=".35" filter="url(#soft)"/>
+  <g class="core">
+    <path d="M280 186l56 32v64l-56 32-56-32v-64z" fill="url(#hub)"/>
+    <path d="M280 186l56 32v64l-56 32-56-32v-64z" stroke="#fff6bf" stroke-opacity=".7" stroke-width="2"/>
+    <g stroke="#0b0b0c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M255 228h50M280 228v48"/>
+    </g>
+    <g fill="#0b0b0c">
+      <circle cx="255" cy="228" r="7"/><circle cx="305" cy="228" r="7"/><circle cx="280" cy="276" r="7"/>
+    </g>
+  </g>
+</svg>

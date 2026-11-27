@@ -1,0 +1,188 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "ToolMesh: Build backend",
+			"type": "process",
+			"command": "dotnet",
+			"args": [
+				"build",
+				"ToolMesh.sln"
+			],
+			"group": "build",
+			"problemMatcher": "$msCompile"
+		},
+		{
+			"label": "ToolMesh: Test backend",
+			"type": "process",
+			"command": "dotnet",
+			"args": [
+				"test",
+				"ToolMesh.sln"
+			],
+			"group": "test",
+			"problemMatcher": "$msCompile"
+		},
+		{
+			"label": "ToolMesh: Start local API dependencies",
+			"type": "process",
+			"command": "docker",
+			"args": [
+				"compose",
+				"up",
+				"-d",
+				"postgres",
+				"redis",
+				"mailpit",
+				"otel-collector",
+				"minio",
+				"embeddings"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Run local database migrations",
+			"type": "process",
+			"command": "docker",
+			"args": [
+				"compose",
+				"run",
+				"--build",
+				"--rm",
+				"migrate"
+			],
+			"dependsOn": "ToolMesh: Start local API dependencies",
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Start local AI service",
+			"type": "process",
+			"command": "docker",
+			"args": [
+				"compose",
+				"--profile",
+				"ai",
+				"up",
+				"-d",
+				"ollama"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Prepare API debugging",
+			"dependsOrder": "sequence",
+			"dependsOn": [
+				"ToolMesh: Build backend",
+				"ToolMesh: Run local database migrations"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Build frontend",
+			"type": "process",
+			"command": "npm",
+			"args": [
+				"run",
+				"build",
+				"--prefix",
+				"frontend"
+			],
+			"group": "build",
+			"problemMatcher": "$tsc"
+		},
+		{
+			"label": "ToolMesh: Lint frontend",
+			"type": "process",
+			"command": "npm",
+			"args": [
+				"run",
+				"lint",
+				"--prefix",
+				"frontend"
+			],
+			"group": "test",
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Test frontend",
+			"type": "process",
+			"command": "npm",
+			"args": [
+				"test",
+				"--prefix",
+				"frontend"
+			],
+			"group": "test",
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Validate frontend",
+			"dependsOrder": "sequence",
+			"dependsOn": [
+				"ToolMesh: Build frontend",
+				"ToolMesh: Lint frontend",
+				"ToolMesh: Test frontend"
+			],
+			"group": "test",
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Validate Docker Compose",
+			"type": "process",
+			"command": "docker",
+			"args": [
+				"compose",
+				"config",
+				"--quiet"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Start local stack",
+			"type": "process",
+			"command": "docker",
+			"args": [
+				"compose",
+				"up",
+				"--build"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Stop local stack",
+			"type": "process",
+			"command": "docker",
+			"args": [
+				"compose",
+				"down"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Follow API and worker logs",
+			"type": "process",
+			"command": "docker",
+			"args": [
+				"compose",
+				"logs",
+				"--follow",
+				"api",
+				"worker"
+			],
+			"problemMatcher": []
+		},
+		{
+			"label": "ToolMesh: Run frontend dev server",
+			"type": "process",
+			"command": "npm",
+			"args": [
+				"run",
+				"dev",
+				"--prefix",
+				"frontend"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

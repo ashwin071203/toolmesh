@@ -1,0 +1,12 @@
+prefix      = "toolmesh"
+environment = "staging"
+location    = "eastus2"
+
+# Choose production-sized values only after estimating regional cost and capacity.
+postgres_sku_name                  = "GP_Standard_D2s_v3"
+postgres_storage_mb                = 32768
+redis_sku_name                     = "Premium"
+knowledge_embeddings_model         = "sentence-transformers/all-MiniLM-L6-v2"
+knowledge_embeddings_dimensions    = 384
+knowledge_chat_endpoint            = "https://replace-with-ollama-compatible-endpoint/"
+knowledge_chat_model               = "llama3.2"

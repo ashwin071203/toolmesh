@@ -1,0 +1,33 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+
+# Node
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+/certs/
+**/appsettings.Local.json
+
+# Tooling
+.vscode/*
+!.vscode/tasks.json
+.idea/
+coverage/
+*.log
+
+# Generated artifacts
+TestResults/
+artifacts/
+
+# Local API log files
+backend/ToolMesh.API/logs/

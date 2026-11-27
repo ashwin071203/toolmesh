@@ -1,0 +1,262 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-toolmesh}
+      POSTGRES_USER: ${POSTGRES_USER:-toolmesh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toolmesh-local}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.123.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infrastructure/observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    expose:
+      - "4317"
+      - "9464"
+
+  minio:
+    # The upstream minio/minio Docker Hub repository is no longer published;
+    # Chainguard's build ships the same server binary plus the mc client.
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-toolmesh-local}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-toolmesh-local-password}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "MC_HOST_local=http://localhost:9000 mc ready local || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    command: ["--model-id", "${KNOWLEDGE_EMBEDDINGS_MODEL:-sentence-transformers/all-MiniLM-L6-v2}"]
+    ports:
+      - "8081:80"
+    volumes:
+      - embeddings-cache:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Auth__FrontendBaseUrl: ${Auth__FrontendBaseUrl:-http://localhost:5173}
+      Email__Smtp__Host: mailpit
+      Email__Smtp__Port: 1025
+      Email__Smtp__EnableSsl: false
+      Email__Smtp__From: ${Email__Smtp__From:-no-reply@toolmesh.local}
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-toolmesh};Username=${POSTGRES_USER:-toolmesh};Password=${POSTGRES_PASSWORD:-toolmesh-local}
+      Redis__ConnectionString: redis:6379,abortConnect=false
+      Storage__Minio__Endpoint: http://minio:9000
+      Storage__Minio__AccessKey: ${MINIO_ROOT_USER:-toolmesh-local}
+      Storage__Minio__SecretKey: ${MINIO_ROOT_PASSWORD:-toolmesh-local-password}
+      Storage__Minio__Bucket: toolmesh-documents
+      Telemetry__Otlp__Endpoint: http://otel-collector:4317
+      Knowledge__Embeddings__Endpoint: http://embeddings:80/
+      Knowledge__Embeddings__ModelId: ${KNOWLEDGE_EMBEDDINGS_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      Knowledge__Embeddings__Dimensions: ${KNOWLEDGE_EMBEDDINGS_DIMENSIONS:-384}
+      Knowledge__Retrieval__CandidateMultiplier: ${Knowledge__Retrieval__CandidateMultiplier:-2}
+      Knowledge__Retrieval__ReciprocalRankConstant: ${Knowledge__Retrieval__ReciprocalRankConstant:-60}
+      Knowledge__Retrieval__KeywordWeight: ${Knowledge__Retrieval__KeywordWeight:-1}
+      Knowledge__Retrieval__SemanticWeight: ${Knowledge__Retrieval__SemanticWeight:-1}
+      Knowledge__Retrieval__MinimumResultsBeforeRefinement: ${Knowledge__Retrieval__MinimumResultsBeforeRefinement:-4}
+      Knowledge__Retrieval__MaximumRefinementQueries: ${Knowledge__Retrieval__MaximumRefinementQueries:-2}
+      Knowledge__Retrieval__EnableReranking: ${Knowledge__Retrieval__EnableReranking:-false}
+      Knowledge__Reranking__Endpoint: ${Knowledge__Reranking__Endpoint:-http://reranker:80/}
+      Knowledge__Chat__Endpoint: ${Knowledge__Chat__Endpoint:-http://ollama:11434/}
+      Knowledge__Chat__Model: ${Knowledge__Chat__Model:-llama3.2}
+      Agents__Models__OpenAICompatible__Endpoint: ${Agents__Models__OpenAICompatible__Endpoint:-}
+      Agents__Models__OpenAICompatible__ApiKey: ${Agents__Models__OpenAICompatible__ApiKey:-}
+      Integrations__GitHub__ClientId: ${Integrations__GitHub__ClientId:-}
+      Integrations__GitHub__ClientSecret: ${Integrations__GitHub__ClientSecret:-}
+      Integrations__GitHub__RedirectUri: ${Integrations__GitHub__RedirectUri:-http://localhost:8080/api/v1/integrations/github/callback}
+      Integrations__Google__ClientId: ${Integrations__Google__ClientId:-}
+      Integrations__Google__ClientSecret: ${Integrations__Google__ClientSecret:-}
+      Integrations__Gmail__RedirectUri: ${Integrations__Gmail__RedirectUri:-http://localhost:8080/api/v1/integrations/gmail/callback}
+      Integrations__GoogleDrive__RedirectUri: ${Integrations__GoogleDrive__RedirectUri:-http://localhost:8080/api/v1/integrations/googledrive/callback}
+      Integrations__Slack__ClientId: ${Integrations__Slack__ClientId:-}
+      Integrations__Slack__ClientSecret: ${Integrations__Slack__ClientSecret:-}
+      Integrations__Slack__RedirectUri: ${Integrations__Slack__RedirectUri:-}
+      Integrations__Notion__ClientId: ${Integrations__Notion__ClientId:-}
+      Integrations__Notion__ClientSecret: ${Integrations__Notion__ClientSecret:-}
+      Integrations__Notion__RedirectUri: ${Integrations__Notion__RedirectUri:-http://localhost:8080/api/v1/integrations/notion/callback}
+      Integrations__FrontendCallbackUri: ${Integrations__FrontendCallbackUri:-http://localhost:5173/}
+      IntegrationCredentials__EncryptionKey: ${IntegrationCredentials__EncryptionKey:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+      otel-collector:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/migrate.Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-toolmesh};Username=${POSTGRES_USER:-toolmesh};Password=${POSTGRES_PASSWORD:-toolmesh-local}
+      Redis__ConnectionString: redis:6379,abortConnect=false
+      Storage__Minio__Endpoint: http://minio:9000
+      Storage__Minio__AccessKey: ${MINIO_ROOT_USER:-toolmesh-local}
+      Storage__Minio__SecretKey: ${MINIO_ROOT_PASSWORD:-toolmesh-local-password}
+      Storage__Minio__Bucket: toolmesh-documents
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-toolmesh};Username=${POSTGRES_USER:-toolmesh};Password=${POSTGRES_PASSWORD:-toolmesh-local}
+      Redis__ConnectionString: redis:6379,abortConnect=false
+      Storage__Minio__Endpoint: http://minio:9000
+      Storage__Minio__AccessKey: ${MINIO_ROOT_USER:-toolmesh-local}
+      Storage__Minio__SecretKey: ${MINIO_ROOT_PASSWORD:-toolmesh-local-password}
+      Storage__Minio__Bucket: toolmesh-documents
+      Telemetry__Otlp__Endpoint: http://otel-collector:4317
+      Audit__RetentionDays: ${Audit__RetentionDays:-0}
+      Knowledge__Embeddings__Endpoint: http://embeddings:80/
+      Knowledge__Embeddings__ModelId: ${KNOWLEDGE_EMBEDDINGS_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      Knowledge__Embeddings__Dimensions: ${KNOWLEDGE_EMBEDDINGS_DIMENSIONS:-384}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+      otel-collector:
+        condition: service_started
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+    ports:
+      - "127.0.0.1:5173:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/observability/prometheus-alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-toolmesh-local}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_started
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    command: ["--model-id", "cross-encoder/ms-marco-MiniLM-L-6-v2"]
+    profiles: ["reranker"]
+    ports:
+      - "8082:80"
+    volumes:
+      - reranker-cache:/data
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  embeddings-cache:
+  ollama-data:
+  reranker-cache:
+  prometheus-data:
+  grafana-data:

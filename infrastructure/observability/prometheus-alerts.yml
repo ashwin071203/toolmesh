@@ -1,0 +1,11 @@
+groups:
+  - name: toolmesh-worker-health
+    rules:
+      - alert: ToolMeshWorkerPollingStale
+        expr: time() - toolmesh_worker_last_successful_poll_timestamp_seconds > 60
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: ToolMesh worker polling is stale
+          description: The background worker has not completed a queue poll for more than 60 seconds.

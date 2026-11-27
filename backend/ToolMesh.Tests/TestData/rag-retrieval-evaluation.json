@@ -1,0 +1,112 @@
+{
+  "candidateMultiplier": 2,
+  "reciprocalRankConstant": 60,
+  "cutoff": 3,
+  "cases": [
+    {
+      "query": "access approval",
+      "relevantHitIds": ["10000000-0000-4000-8000-000000000001"],
+      "keywordRankedHitIds": [
+        "10000000-0000-4000-8000-000000000001",
+        "10000000-0000-4000-8000-000000000002",
+        "10000000-0000-4000-8000-000000000003"
+      ],
+      "semanticRankedHitIds": [
+        "10000000-0000-4000-8000-000000000001",
+        "10000000-0000-4000-8000-000000000003",
+        "10000000-0000-4000-8000-000000000002"
+      ],
+      "hits": [
+        {
+          "id": "10000000-0000-4000-8000-000000000001",
+          "documentName": "Access policy",
+          "chunkOrdinal": 0,
+          "excerpt": "Workspace administrators approve access requests."
+        },
+        {
+          "id": "10000000-0000-4000-8000-000000000002",
+          "documentName": "Guest guide",
+          "chunkOrdinal": 0,
+          "excerpt": "Guests can request access from an administrator."
+        },
+        {
+          "id": "10000000-0000-4000-8000-000000000003",
+          "documentName": "Owner handbook",
+          "chunkOrdinal": 0,
+          "excerpt": "Workspace owners manage membership and access."
+        }
+      ]
+    },
+    {
+      "query": "document retention period",
+      "relevantHitIds": ["20000000-0000-4000-8000-000000000002"],
+      "keywordRankedHitIds": [
+        "20000000-0000-4000-8000-000000000001",
+        "20000000-0000-4000-8000-000000000002",
+        "20000000-0000-4000-8000-000000000003"
+      ],
+      "semanticRankedHitIds": [
+        "20000000-0000-4000-8000-000000000002",
+        "20000000-0000-4000-8000-000000000003",
+        "20000000-0000-4000-8000-000000000001"
+      ],
+      "hits": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "documentName": "Temporary files",
+          "chunkOrdinal": 0,
+          "excerpt": "Temporary exports may be removed when no longer needed."
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000002",
+          "documentName": "Retention schedule",
+          "chunkOrdinal": 0,
+          "excerpt": "Documents are retained for seven years unless law requires otherwise."
+        },
+        {
+          "id": "20000000-0000-4000-8000-000000000003",
+          "documentName": "Archive procedure",
+          "chunkOrdinal": 0,
+          "excerpt": "Archived records remain searchable by authorized users."
+        }
+      ]
+    },
+    {
+      "query": "incident backup recovery",
+      "relevantHitIds": [
+        "30000000-0000-4000-8000-000000000001",
+        "30000000-0000-4000-8000-000000000003"
+      ],
+      "keywordRankedHitIds": [
+        "30000000-0000-4000-8000-000000000001",
+        "30000000-0000-4000-8000-000000000002",
+        "30000000-0000-4000-8000-000000000003"
+      ],
+      "semanticRankedHitIds": [
+        "30000000-0000-4000-8000-000000000001",
+        "30000000-0000-4000-8000-000000000003",
+        "30000000-0000-4000-8000-000000000002"
+      ],
+      "hits": [
+        {
+          "id": "30000000-0000-4000-8000-000000000001",
+          "documentName": "Incident response",
+          "chunkOrdinal": 0,
+          "excerpt": "Incident responders isolate affected systems and record recovery actions."
+        },
+        {
+          "id": "30000000-0000-4000-8000-000000000002",
+          "documentName": "General operations",
+          "chunkOrdinal": 0,
+          "excerpt": "Operations staff monitor system health and service availability."
+        },
+        {
+          "id": "30000000-0000-4000-8000-000000000003",
+          "documentName": "Backup recovery",
+          "chunkOrdinal": 0,
+          "excerpt": "Restore verified backups after containment and confirm recovery."
+        }
+      ]
+    }
+  ]
+}
