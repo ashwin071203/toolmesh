@@ -178,7 +178,10 @@ async function runChecks(email) {
     const { data } = await api(`/api/v1/workspaces/${workspaceId}/knowledge/documents`, {
       token, method: 'POST', form, expect: [200, 201, 202],
     })
-    return `${(data.sizeBytes / 1048576).toFixed(1)} MB accepted`
+    // Delete it straight away: indexing ~1.5 MB of text keeps every CPU core
+    // busy for minutes and would starve the chat model on a small server.
+    await api(`/api/v1/workspaces/${workspaceId}/knowledge/documents/${data.id}`, { token, method: 'DELETE', expect: [200, 204] })
+    return `${(data.sizeBytes / 1048576).toFixed(1)} MB accepted, then deleted`
   })
 
   await step('Background worker indexes document (embeddings)', async () => {
