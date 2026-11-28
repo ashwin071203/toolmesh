@@ -1,0 +1,171 @@
+# Oracle Cloud Always Free (Ampere A1, arm64) production overlay.
+#
+# Use together with the base file and the HTTPS overlay:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml \
+#     -f docker-compose.oracle.yml up -d --build
+# infrastructure/oracle/deploy.sh runs exactly that command.
+#
+# What this overlay changes compared with the local stack:
+#   * No database, cache, storage, model or mail port is published on the host.
+#     Only nginx (80 -> redirect/ACME, 443 -> app) is reachable from outside.
+#   * Every long-running service restarts automatically, including after a reboot.
+#   * Embeddings use the arm64 build of the same Hugging Face server and model
+#     (identical 384-dimension vectors), because the cpu-1.8 image is amd64-only.
+#   * Ollama always runs and llama3.2 is pulled automatically.
+#   * Redis requires a password; Postgres/MinIO/Grafana passwords are mandatory.
+#   * The worker receives the credential-encryption key and OAuth client
+#     settings it needs to run Google Drive, Gmail, GitHub, Slack and Notion syncs.
+#   * Real SMTP settings replace Mailpit for verification/reset email.
+# Requires Docker Compose v2.24.4 or newer (for !reset / !override).
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.0.0/24}
+
+services:
+  postgres:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+  redis:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+
+  # Kept only because the base api service depends on it; nothing is published
+  # and production email goes through the SMTP provider configured below.
+  mailpit:
+    restart: unless-stopped
+    ports: !reset []
+
+  otel-collector:
+    restart: unless-stopped
+
+  minio:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+
+  embeddings:
+    image: ${EMBEDDINGS_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.9}
+    restart: unless-stopped
+    ports: !reset []
+
+  ollama:
+    profiles: !reset []
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
+      OLLAMA_MAX_LOADED_MODELS: "1"
+
+  # One-shot job: downloads the chat model into the ollama-data volume.
+  # Re-running it when the model is already present takes a few seconds.
+  ollama-pull:
+    image: ollama/ollama:latest
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        until ollama list >/dev/null 2>&1; do sleep 2; done;
+        ollama pull "${Knowledge__Chat__Model:-llama3.2}"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_started
+
+  reranker:
+    image: ${RERANKER_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.9}
+    restart: unless-stopped
+    ports: !reset []
+
+  migrate:
+    environment:
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-toolmesh};Username=${POSTGRES_USER:-toolmesh};Password=${POSTGRES_PASSWORD}
+      Redis__ConnectionString: redis:6379,password=${REDIS_PASSWORD},abortConnect=false
+      Storage__Minio__AccessKey: ${MINIO_ROOT_USER}
+      Storage__Minio__SecretKey: ${MINIO_ROOT_PASSWORD}
+
+  api:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      Auth__FrontendBaseUrl: ${PUBLIC_HTTPS_BASE_URL:?Set PUBLIC_HTTPS_BASE_URL in .env}
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-toolmesh};Username=${POSTGRES_USER:-toolmesh};Password=${POSTGRES_PASSWORD}
+      Redis__ConnectionString: redis:6379,password=${REDIS_PASSWORD},abortConnect=false
+      Storage__Minio__AccessKey: ${MINIO_ROOT_USER}
+      Storage__Minio__SecretKey: ${MINIO_ROOT_PASSWORD}
+      # Trust X-Forwarded-For only from nginx on the private Compose network so
+      # per-client rate limits use the real visitor IP.
+      ForwardedHeaders__KnownNetwork: ${DOCKER_SUBNET:-172.30.0.0/24}
+      Knowledge__Chat__Endpoint: http://ollama:11434/
+      Email__Smtp__Host: ${SMTP_HOST:?Set SMTP_HOST in .env}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__EnableSsl: ${SMTP_ENABLE_SSL:-true}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      Email__Smtp__From: ${SMTP_FROM:?Set SMTP_FROM in .env}
+    depends_on:
+      ollama:
+        condition: service_started
+
+  worker:
+    environment:
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-toolmesh};Username=${POSTGRES_USER:-toolmesh};Password=${POSTGRES_PASSWORD}
+      Redis__ConnectionString: redis:6379,password=${REDIS_PASSWORD},abortConnect=false
+      Storage__Minio__AccessKey: ${MINIO_ROOT_USER}
+      Storage__Minio__SecretKey: ${MINIO_ROOT_PASSWORD}
+      Knowledge__Chat__Endpoint: http://ollama:11434/
+      Knowledge__Chat__Model: ${Knowledge__Chat__Model:-llama3.2}
+      IntegrationCredentials__EncryptionKey: ${IntegrationCredentials__EncryptionKey:?Set IntegrationCredentials__EncryptionKey in .env}
+      Integrations__GitHub__ClientId: ${Integrations__GitHub__ClientId:-}
+      Integrations__GitHub__ClientSecret: ${Integrations__GitHub__ClientSecret:-}
+      Integrations__GitHub__RedirectUri: ${PUBLIC_HTTPS_BASE_URL}/api/v1/integrations/github/callback
+      Integrations__Google__ClientId: ${Integrations__Google__ClientId:-}
+      Integrations__Google__ClientSecret: ${Integrations__Google__ClientSecret:-}
+      Integrations__Gmail__RedirectUri: ${PUBLIC_HTTPS_BASE_URL}/api/v1/integrations/gmail/callback
+      Integrations__GoogleDrive__RedirectUri: ${PUBLIC_HTTPS_BASE_URL}/api/v1/integrations/googledrive/callback
+      Integrations__Slack__ClientId: ${Integrations__Slack__ClientId:-}
+      Integrations__Slack__ClientSecret: ${Integrations__Slack__ClientSecret:-}
+      Integrations__Slack__RedirectUri: ${PUBLIC_HTTPS_BASE_URL}/api/v1/integrations/slack/callback
+      Integrations__Notion__ClientId: ${Integrations__Notion__ClientId:-}
+      Integrations__Notion__ClientSecret: ${Integrations__Notion__ClientSecret:-}
+      Integrations__Notion__RedirectUri: ${PUBLIC_HTTPS_BASE_URL}/api/v1/integrations/notion/callback
+      Integrations__FrontendCallbackUri: ${PUBLIC_HTTPS_BASE_URL}/
+    depends_on:
+      ollama:
+        condition: service_started
+
+  frontend:
+    restart: unless-stopped
+    ports: !override
+      - "${HTTP_PORT:-80}:8081"
+      - "${HTTPS_PORT:-443}:8080"
+    environment:
+      PUBLIC_HTTPS_BASE_URL: ${PUBLIC_HTTPS_BASE_URL}
+    # "localhost" resolves to ::1 in Alpine while nginx listens on IPv4.
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "--no-check-certificate", "https://127.0.0.1:8080/healthz"]
+    volumes:
+      - ./infrastructure/oracle/nginx.oracle.conf:/etc/nginx/templates/default.conf.template:ro
+      - ${ACME_WEBROOT:-/var/www/certbot}:/var/www/certbot:ro
+
+  prometheus:
+    restart: unless-stopped
+
+  grafana:
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
