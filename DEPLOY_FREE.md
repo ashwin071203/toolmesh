@@ -12,7 +12,7 @@ the scripts in [infrastructure/oracle/](infrastructure/oracle).
 
 | What | Free-tier resource used |
 |---|---|
-| Server | `VM.Standard.A1.Flex`, 4 OCPU (Arm), 24 GB RAM, Ubuntu 24.04 |
+| Server | `VM.Standard.A1.Flex`, 4 OCPU (Arm), 12 GB RAM, Ubuntu 24.04 |
 | Disk | 100 GB boot volume (the Always Free allowance is 200 GB) |
 | Public address | `<name>.duckdns.org` → the server's public IP |
 | HTTPS | Let's Encrypt, renewed automatically by `certbot.timer` |
@@ -31,14 +31,9 @@ the scripts in [infrastructure/oracle/](infrastructure/oracle).
    only retry; you cannot move regions.
 3. Stay on the **Free Tier** account type. Do not create anything that lacks
    the "Always Free-eligible" label.
-4. **Recommended for real 24/7 uptime: upgrade the account to Pay As You Go**
-   (**Billing → Upgrade and manage payment**). On a Free Tier account, Oracle
-   may stop an Always Free VM that looks idle for 7 days (see section 5). A
-   Pay As You Go account never has its Always Free VM reclaimed, and the VM in
-   this guide stays free. Right after upgrading, create a safety net:
-   **Billing → Budgets → Create budget**, amount ₹1 (or $1), alert at 100%, so
-   you get an email if anything ever starts costing money. Upgrading can take
-   a day to be approved; you can continue with the rest of the guide meanwhile.
+4. **Do not upgrade to Pay As You Go.** A Free Tier account cannot be charged:
+   Oracle blocks anything that isn't Always Free. (The card is only for
+   identity checks; a small temporary hold may appear and is released.)
 
 ### 1.2 Create the server
 **Compute → Instances → Create instance**:
@@ -47,14 +42,21 @@ the scripts in [infrastructure/oracle/](infrastructure/oracle).
 |---|---|
 | Name | `toolmesh` |
 | Image | **Canonical Ubuntu 24.04** (the aarch64 build is chosen automatically) |
-| Shape | **Ampere → VM.Standard.A1.Flex**, **4 OCPUs**, **24 GB** memory |
+| Shape | **Ampere → VM.Standard.A1.Flex**, **4 OCPUs**, **12 GB** memory (not 24; see the note below) |
 | Networking | Create a new virtual cloud network and public subnet; **Assign a public IPv4 address: Yes** |
 | SSH keys | Upload your public key, or download the generated private key and keep it safe |
 | Boot volume | **Specify a custom boot volume size: 100 GB** |
 
+**Why 12 GB:** Oracle stops Free Tier VMs that look idle for 7 days, meaning
+CPU, network **and** memory all below 20%. ToolMesh keeps about 4.5–5 GB in
+memory at all times (the AI model stays loaded). That is about 40% of 12 GB,
+so the VM never counts as idle, even when nobody uses the app. On 24 GB it
+would be about 20%, right on the line. 12 GB runs the whole stack, and the
+setup script adds 4 GB of swap for image builds.
+
 If you see **"Out of capacity for shape VM.Standard.A1.Flex"**, try another
-availability domain, try again later, or temporarily use 2 OCPU / 12 GB and
-resize later. 12 GB still runs everything, just with less headroom.
+availability domain, try again later, or use 2 OCPU / 12 GB (AI answers
+are slower).
 
 Write down the instance's **Public IP address**.
 
@@ -239,7 +241,7 @@ refreshed every 5 minutes, so the name follows the server if its IP changes.
 | Limitation | Effect | Mitigation |
 |---|---|---|
 | **CPU-only AI** | `llama3.2` answers take about 5–30 s, and an agent run with planning takes longer. One request is processed at a time (`OLLAMA_NUM_PARALLEL=1`). | Expected on free hardware. nginx allows 300 s per API call. |
-| **Idle reclamation** | On Free Tier accounts, Oracle may stop Always Free instances that stay idle for 7 days (95th-percentile CPU, network and memory all below 20%). | Upgrade to Pay As You Go (step 1.1.4); that removes reclamation and the VM stays free. Without the upgrade, `OLLAMA_KEEP_ALIVE=-1` keeps llama3.2 loaded, which holds memory use near the 20% line, but that is not guaranteed. If the VM is ever stopped, start it again from the Oracle console. |
+| **Idle reclamation** | On Free Tier accounts, Oracle may stop Always Free instances that stay idle for 7 days (95th-percentile CPU, network and memory all below 20%). | The 12 GB size plus `OLLAMA_KEEP_ALIVE=-1` keeps memory near 40%, so the VM is not idle. Check with `free -h` (used ÷ total should stay above 0.2). If Oracle ever stops it anyway, you get an email; press **Start** in the console, and everything comes back by itself. |
 | **Arm capacity** | New A1 instances can be "out of capacity" in popular regions. | Retry, or start with 2 OCPU / 12 GB. |
 | **Email quota** | Gmail allows about 500 messages/day, Brevo 300/day. | Enough for sign-up and reset email. |
 | **DuckDNS name** | A `duckdns.org` sub-domain, not your own domain. | Any domain can replace it later: change `PUBLIC_DOMAIN`/`PUBLIC_HTTPS_BASE_URL`, point DNS at the server and re-run `certificates.sh letsencrypt`. |
