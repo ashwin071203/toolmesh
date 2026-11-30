@@ -57,6 +57,7 @@ case "$action" in
     ;;
   restore)
     [[ "${3:-}" == "--confirm-overwrite" ]] || die "Restoring overwrites live data. Re-run with --confirm-overwrite."
+    maintenance_begin
     step "Stopping API, worker and frontend"
     compose stop frontend api worker
     step "Restoring PostgreSQL"

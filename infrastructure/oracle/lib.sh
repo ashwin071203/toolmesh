@@ -63,6 +63,19 @@ make_temp_dir() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$dir"; else printf '%s' "$dir"; fi
 }
 
+# Maintenance flag: watchdog.sh leaves the stack alone while deploy.sh or
+# restore.sh runs. It sits in the repository (writable with or without sudo,
+# git-ignored) and is ignored after three hours in case a script was killed
+# before removing it.
+MAINTENANCE_FLAG="${TOOLMESH_MAINTENANCE_FLAG:-$REPO_ROOT/.toolmesh-maintenance}"
+maintenance_begin() {
+  touch "$MAINTENANCE_FLAG" 2>/dev/null || { warn "Could not create $MAINTENANCE_FLAG"; return 0; }
+  trap 'rm -f "$MAINTENANCE_FLAG"' EXIT
+}
+maintenance_active() {
+  [[ -f "$MAINTENANCE_FLAG" ]] && [[ -z "$(find "$MAINTENANCE_FLAG" -mmin +180 2>/dev/null)" ]]
+}
+
 require_root() {
   # TOOLMESH_ALLOW_NON_ROOT=1 is only for local rehearsals on Docker Desktop.
   [[ "${TOOLMESH_ALLOW_NON_ROOT:-}" == "1" ]] && return 0

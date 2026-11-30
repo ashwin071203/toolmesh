@@ -74,6 +74,7 @@ reply="$(compose exec -T api curl -fsS --max-time 240 http://ollama:11434/api/ge
 step "Backups"
 [[ -f /etc/cron.d/toolmesh-backup ]] && ok "Daily backup cron installed" || warn "Backup cron not installed (sudo bash infrastructure/oracle/backup.sh install)"
 [[ -f /etc/cron.d/toolmesh-duckdns ]] && ok "DuckDNS refresh cron installed" || warn "DuckDNS cron not installed"
+[[ -f /etc/cron.d/toolmesh-watchdog ]] && ok "Watchdog cron installed (restarts unhealthy containers)" || warn "Watchdog not installed (sudo bash infrastructure/oracle/watchdog.sh install)"
 backup_root="$(env_get BACKUP_DIR)"; backup_root="${backup_root:-/var/backups/toolmesh}"
 latest="$(ls -1d "$backup_root"/20*Z 2>/dev/null | tail -n1 || true)"
 [[ -n "$latest" ]] && ok "Latest backup: $latest" || warn "No backup taken yet"

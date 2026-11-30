@@ -31,6 +31,14 @@ the scripts in [infrastructure/oracle/](infrastructure/oracle).
    only retry; you cannot move regions.
 3. Stay on the **Free Tier** account type. Do not create anything that lacks
    the "Always Free-eligible" label.
+4. **Recommended for real 24/7 uptime: upgrade the account to Pay As You Go**
+   (**Billing → Upgrade and manage payment**). On a Free Tier account, Oracle
+   may stop an Always Free VM that looks idle for 7 days (see section 5). A
+   Pay As You Go account never has its Always Free VM reclaimed, and the VM in
+   this guide stays free. Right after upgrading, create a safety net:
+   **Billing → Budgets → Create budget**, amount ₹1 (or $1), alert at 100%, so
+   you get an email if anything ever starts costing money. Upgrading can take
+   a day to be approved; you can continue with the rest of the guide meanwhile.
 
 ### 1.2 Create the server
 **Compute → Instances → Create instance**:
@@ -81,6 +89,10 @@ address, and use **SMTP & API → SMTP** credentials (`smtp-relay.brevo.com`, po
 
 ## 2. What you run on the server (about 30–45 minutes, mostly waiting)
 
+From Windows PowerShell (OpenSSH is built in). If the key was downloaded from
+Oracle, first restrict it to your user, or ssh refuses to use it:
+`icacls <key-file> /inheritance:r /grant:r "$($env:USERNAME):R"`.
+
 ```bash
 ssh -i <your-private-key> ubuntu@<PUBLIC_IP>
 
@@ -125,9 +137,31 @@ re-run it after fixing a problem:
    `/.well-known/acme-challenge` and reloads nginx. Renewals happen
    automatically without downtime.
 7. `backup.sh install` and `backup.sh run` schedule a daily backup at 02:30 and take the first one.
-8. `verify.sh` runs the infrastructure checks and the functional end-to-end test.
+8. `watchdog.sh install` checks the stack every 5 minutes. It restarts any
+   container that turns unhealthy, starts the stack if the site stops
+   answering, and clears unused images when the disk is over 85% full.
+9. `verify.sh` runs the infrastructure checks and the functional end-to-end test.
 
 When it finishes, open **https://toolmesh-ashwin.duckdns.org** and register your account.
+
+### 2.1 Prove it runs without your laptop
+1. On the server, run `sudo reboot`. Wait about 3–5 minutes. Docker starts at
+   boot and brings every container back.
+2. Shut your laptop down (or turn off its Wi-Fi). On your phone, using
+   **mobile data**, open `https://<name>.duckdns.org`. It should load and let you
+   sign in.
+3. Optionally, SSH back in and run `bash infrastructure/oracle/verify.sh --skip-e2e`.
+
+### 2.2 Retire the laptop tunnel
+Once 2.1 works, the ngrok link is no longer needed. Share the DuckDNS address
+instead. To stop the laptop copy, run this in the project folder on the laptop:
+
+```powershell
+docker rm -f toolmesh-ngrok
+docker compose -p toolmesh-prodtest stop
+```
+
+Your normal local development setup (`scripts\start-local.ps1`) is unaffected.
 
 > First build: about 10–20 minutes on 4 Arm cores. First model download:
 > about 2 GB. Later deploys reuse the cached layers.
@@ -173,10 +207,13 @@ accounts listed under **Test users** can connect. Add yours there.
 | List backups | `sudo bash infrastructure/oracle/backup.sh list` |
 | Restore drill (non-destructive) | `sudo bash infrastructure/oracle/restore.sh verify /var/backups/toolmesh/<timestamp>` |
 | Restore for real (overwrites live data) | `sudo bash infrastructure/oracle/restore.sh restore /var/backups/toolmesh/<timestamp> --confirm-overwrite` |
+| Watchdog activity | `cat /var/log/toolmesh-watchdog.log` (empty means nothing needed fixing) |
 | Grafana / Prometheus | Local to the server only: `ssh -L 3000:127.0.0.1:3000 ubuntu@<ip>`, then open <http://localhost:3000> (user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`) |
 
 The services survive reboots. Docker starts at boot, and every container has
-`restart: unless-stopped`.
+`restart: unless-stopped`. A watchdog restarts containers that hang. Ubuntu
+installs security updates automatically (`unattended-upgrades`). DuckDNS is
+refreshed every 5 minutes, so the name follows the server if its IP changes.
 
 ### Backups
 * The daily backup contains a `pg_dump` of the database, the MinIO documents,
@@ -202,7 +239,7 @@ The services survive reboots. Docker starts at boot, and every container has
 | Limitation | Effect | Mitigation |
 |---|---|---|
 | **CPU-only AI** | `llama3.2` answers take about 5–30 s, and an agent run with planning takes longer. One request is processed at a time (`OLLAMA_NUM_PARALLEL=1`). | Expected on free hardware. nginx allows 300 s per API call. |
-| **Idle reclamation** | Oracle may stop Always Free instances that stay idle for 7 days (95th-percentile CPU, network and memory all below 20%). | Using the app regularly avoids it. Upgrading the account to Pay As You Go removes reclamation, and Always Free shapes stay free; set a budget alert of ₹1 if you do. |
+| **Idle reclamation** | On Free Tier accounts, Oracle may stop Always Free instances that stay idle for 7 days (95th-percentile CPU, network and memory all below 20%). | Upgrade to Pay As You Go (step 1.1.4); that removes reclamation and the VM stays free. Without the upgrade, `OLLAMA_KEEP_ALIVE=-1` keeps llama3.2 loaded, which holds memory use near the 20% line, but that is not guaranteed. If the VM is ever stopped, start it again from the Oracle console. |
 | **Arm capacity** | New A1 instances can be "out of capacity" in popular regions. | Retry, or start with 2 OCPU / 12 GB. |
 | **Email quota** | Gmail allows about 500 messages/day, Brevo 300/day. | Enough for sign-up and reset email. |
 | **DuckDNS name** | A `duckdns.org` sub-domain, not your own domain. | Any domain can replace it later: change `PUBLIC_DOMAIN`/`PUBLIC_HTTPS_BASE_URL`, point DNS at the server and re-run `certificates.sh letsencrypt`. |

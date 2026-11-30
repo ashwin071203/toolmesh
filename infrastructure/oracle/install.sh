@@ -4,7 +4,8 @@
 #   sudo bash infrastructure/oracle/install.sh
 #
 # Runs, in order: setup-server -> DuckDNS -> DNS check -> certificates
-# (internal + placeholder) -> deploy -> Let's Encrypt -> backups -> verify.
+# (internal + placeholder) -> deploy -> Let's Encrypt -> backups -> watchdog
+# -> verify.
 # Every step is idempotent, so it is safe to re-run after fixing a problem.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_root
@@ -34,4 +35,5 @@ bash "$ORACLE_DIR/deploy.sh"
 bash "$ORACLE_DIR/certificates.sh" letsencrypt
 bash "$ORACLE_DIR/backup.sh" install
 bash "$ORACLE_DIR/backup.sh" run
+bash "$ORACLE_DIR/watchdog.sh" install
 bash "$ORACLE_DIR/verify.sh"

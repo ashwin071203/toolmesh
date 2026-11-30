@@ -18,6 +18,8 @@ for file in ca.crt api.pfx frontend.crt frontend.key; do
   [[ -f "$CERTS/$file" ]] || die "$CERTS/$file is missing. Run: sudo bash infrastructure/oracle/certificates.sh bootstrap"
 done
 
+maintenance_begin
+
 build_flag="--build"
 [[ "${1:-}" == "--no-build" ]] && build_flag=""
 

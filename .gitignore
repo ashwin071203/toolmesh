@@ -31,3 +31,6 @@ artifacts/
 
 # Local API log files
 backend/ToolMesh.API/logs/
+
+# Oracle deployment: set while deploy.sh/restore.sh run (see infrastructure/oracle/lib.sh)
+.toolmesh-maintenance
