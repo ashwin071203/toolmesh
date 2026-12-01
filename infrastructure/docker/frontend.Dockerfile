@@ -5,7 +5,7 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:mainline-alpine3.24 AS runtime
 ENV API_UPSTREAM=http://api:8080
 COPY infrastructure/docker/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
