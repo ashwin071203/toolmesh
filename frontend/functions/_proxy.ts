@@ -37,9 +37,25 @@ export async function proxyToRenderApi({
 
   const requestUrl = new URL(request.url)
   const destination = new URL(requestUrl.pathname + requestUrl.search, apiOrigin)
-  const upstreamRequest = new Request(destination, request)
-  const headers = new Headers(upstreamRequest.headers)
+  const headers = new Headers(request.headers)
   headers.delete('host')
+  // Buffer the body so the request can be replayed if the edge never reached Render.
+  const body =
+    request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer()
 
-  return fetch(new Request(upstreamRequest, { headers, redirect: 'manual' }))
+  let response: Response | undefined
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    response = await fetch(
+      new Request(destination, { method: request.method, headers, body, redirect: 'manual' }),
+    )
+    // 522 is emitted by Cloudflare's edge when the connection to Render failed, so the
+    // request never reached the API and replaying it is safe even for non-idempotent methods.
+    if (response.status !== 522) {
+      return response
+    }
+  }
+
+  return response as Response
 }
+
+const MAX_ATTEMPTS = 3

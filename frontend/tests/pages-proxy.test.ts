@@ -33,6 +33,43 @@ describe('Pages API proxy', () => {
     expect(await forwardedRequest.text()).toBe('payload')
   })
 
+  it('replays the request when the edge could not connect to Render', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('error code: 522', { status: 522 }))
+      .mockResolvedValueOnce(new Response('created', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await proxyToRenderApi({
+      request: new Request('https://toolmesh-web.pages.dev/api/v1/auth/register', {
+        method: 'POST',
+        body: 'payload',
+      }),
+      env: { RENDER_API_ORIGIN: 'https://toolmesh-api.onrender.com' },
+    })
+
+    expect(response.status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const [retriedRequest] = fetchMock.mock.calls[1] ?? []
+    expect(await (retriedRequest as Request).text()).toBe('payload')
+  })
+
+  it('does not retry responses that came from Render', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('busy', { status: 503 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await proxyToRenderApi({
+      request: new Request('https://toolmesh-web.pages.dev/api/v1/auth/register', {
+        method: 'POST',
+        body: 'payload',
+      }),
+      env: { RENDER_API_ORIGIN: 'https://toolmesh-api.onrender.com' },
+    })
+
+    expect(response.status).toBe(503)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('returns a clear error when the Render origin is missing', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

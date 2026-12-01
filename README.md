@@ -792,7 +792,7 @@ requests remain same-origin.
 
 ### Setup
 
-1. Create a Cloudflare Pages project named `toolmesh-web` from this repository.
+1. Create a Cloudflare Pages project named `toolmesh-demo` from this repository.
    Set the root directory to `frontend`, the build command to
    `npm ci && npm run build`, and the output directory to `dist`. The
    [`frontend/wrangler.toml`](frontend/wrangler.toml) configures the Pages
@@ -804,9 +804,14 @@ requests remain same-origin.
    its free plans. When prompted, set the R2 endpoint, access key, secret key,
    bucket name, and the Pages URL for `Auth__FrontendBaseUrl` and
    `Integrations__FrontendCallbackUri`.
-4. After Render creates the API, set the Pages environment variable
-   `RENDER_API_ORIGIN` to the API's HTTPS origin (for example,
-   `https://toolmesh-api.onrender.com`) and redeploy Pages.
+4. After Render creates the API, set `RENDER_API_ORIGIN` under `[vars]` in
+   [`frontend/wrangler.toml`](frontend/wrangler.toml) to the API's HTTPS
+   origin and redeploy Pages. The file is the source of truth for Pages
+   settings, so a dashboard value is not used.
+
+**Live demo:** <https://toolmesh-demo.pages.dev> (API:
+`https://toolmesh-api-k9a2.onrender.com`). The Pages proxy replays a request
+only when Cloudflare reports a 522, meaning that it never reached Render.
 5. Verify the API at `/api/v1/health/ready` through the Pages origin. A sleeping
    Render service can take about a minute to wake up.
 
