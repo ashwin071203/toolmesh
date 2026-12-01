@@ -62,25 +62,25 @@ jobs:
       - run: docker build --file infrastructure/docker/worker.Dockerfile --tag toolmesh-worker:ci .
       - run: docker build --file infrastructure/docker/migrate.Dockerfile --tag toolmesh-migrate:ci .
       - run: docker build --file infrastructure/docker/frontend.Dockerfile --tag toolmesh-frontend:ci .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: toolmesh-api:ci
           format: table
           severity: CRITICAL,HIGH
           exit-code: "1"
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: toolmesh-worker:ci
           format: table
           severity: CRITICAL,HIGH
           exit-code: "1"
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: toolmesh-migrate:ci
           format: table
           severity: CRITICAL,HIGH
           exit-code: "1"
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: toolmesh-frontend:ci
           format: table
