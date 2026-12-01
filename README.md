@@ -12,7 +12,7 @@ it. If you are new to the codebase, read sections 1–4 first.
 > **Status:** active development, not release-ready. See
 > [Current status and limitations](#15-current-status-and-limitations).
 
----
+----
 
 ## Contents
 
