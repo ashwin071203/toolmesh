@@ -1124,7 +1124,8 @@ a.workspace-item:hover {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(360px, 460px);
   min-height: 100vh;
-  overflow: hidden;
+  /* clip (not hidden) so the sticky auth panel stays pinned to the viewport */
+  overflow: clip;
   background:
     radial-gradient(800px 600px at 30% 40%, rgb(255 214 10 / 9%), transparent 65%),
     var(--tm-bg);
@@ -1250,9 +1251,14 @@ a.workspace-item:hover {
 }
 
 .auth-panel-wrap {
-  position: relative;
+  position: sticky;
+  top: 0;
+  align-self: start;
   display: flex;
   align-items: center;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
   padding: clamp(20px, 3vw, 40px);
   border-left: 1px solid var(--tm-border);
   background: linear-gradient(180deg, rgb(20 20 22 / 92%), rgb(12 12 13 / 96%));
@@ -1310,7 +1316,11 @@ a.workspace-item:hover {
   }
 
   .auth-panel-wrap {
-    border-top: 1px solid var(--tm-border);
+    position: relative;
+    order: -1;
+    height: auto;
+    overflow: visible;
+    border-bottom: 1px solid var(--tm-border);
     border-left: 0;
   }
 
