@@ -39,7 +39,7 @@ jobs:
       - run: npm test
         working-directory: frontend
 
-  infrastructure:
+  legacy_azure_config:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
 
   containers:
     runs-on: ubuntu-latest
-    needs: [backend, frontend, infrastructure]
+    needs: [backend, frontend, legacy_azure_config]
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet

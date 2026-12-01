@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
@@ -22,10 +23,25 @@ using ToolMesh.API.Middleware;
 using ToolMesh.API.Services;
 using ToolMesh.Application;
 using ToolMesh.Infrastructure;
+using ToolMesh.Infrastructure.Persistence;
 using ToolMesh.Infrastructure.Telemetry;
 using ToolMesh.Application.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
+if (string.Equals(
+        Environment.GetEnvironmentVariable("HOSTING_PROVIDER"),
+        "render",
+        StringComparison.OrdinalIgnoreCase))
+{
+    var portValue = Environment.GetEnvironmentVariable("PORT");
+    if (!int.TryParse(portValue, out var port) || port is < 1 or > 65535)
+    {
+        throw new InvalidOperationException("Render must provide a valid PORT environment variable.");
+    }
+
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
+
 ProductionConfigurationValidator.Validate(
     builder.Environment.IsProduction(),
     builder.Configuration);
@@ -187,6 +203,13 @@ builder.Host.UseSerilog((context, services, configuration) =>
                 restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information)));
 
 var app = builder.Build();
+
+if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<ToolMeshDbContext>();
+    await dbContext.Database.MigrateAsync();
+}
 
 if (app.Environment.IsDevelopment())
 {

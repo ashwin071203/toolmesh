@@ -1,5 +1,10 @@
 # Azure deployment
 
+> **Legacy configuration, not the current deployment target.** The Azure
+> deployment workflow has been removed. The current free-tier demo uses Render
+> and Cloudflare Pages; see the root [README](../../README.md). Applying this
+> configuration provisions paid Azure resources and can incur ongoing charges.
+
 This OpenTofu configuration provisions an Azure Container Apps deployment with
 PostgreSQL Flexible Server (private VNet access and pgvector), Premium Azure Cache
 for Redis over Private Link, private Azure Blob Storage, Azure Key Vault, ACR,

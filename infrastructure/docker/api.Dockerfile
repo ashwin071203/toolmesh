@@ -10,5 +10,5 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /app/publish .
 USER $APP_UID
-EXPOSE 8080 8443
+EXPOSE 8080 8443 10000
 ENTRYPOINT ["dotnet", "ToolMesh.API.dll"]

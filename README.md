@@ -31,7 +31,7 @@ it. If you are new to the codebase, read sections 1–4 first.
 13. [Observability](#13-observability)
 14. [Testing and CI](#14-testing-and-ci)
 15. [Current status and limitations](#15-current-status-and-limitations)
-16. [Deployment to Azure](#16-deployment-to-azure)
+16. [Free-tier demo deployment](#16-free-tier-demo-deployment)
 17. [Further documentation](#17-further-documentation)
 
 ---
@@ -742,10 +742,12 @@ jobs:
 | --- | --- |
 | backend | restore → Release build → tests |
 | frontend | `npm ci` → build → lint (oxlint) → tests |
-| infrastructure | `tofu fmt`, `init`, `validate` on `infrastructure/azure` |
+| legacy_azure_config | `tofu fmt`, `init`, `validate` on retained Azure IaC |
 | containers | `docker compose config` and image builds |
 
-[azure-deploy.yml](.github/workflows/azure-deploy.yml) handles deployment.
+The deployment target is a Render API with a Cloudflare Pages frontend.
+Azure IaC remains in the repository as a legacy reference; its deployment
+workflow has been removed.
 
 ---
 
@@ -765,7 +767,7 @@ jobs:
 
 - Provider OAuth against real apps
 - The HTTPS MCP endpoint in production conditions
-- Azure deployment
+- Render and Cloudflare Pages deployment
 - Audit retention
 - Production alerting
 - End-to-end release testing
@@ -780,41 +782,56 @@ dated record.
 
 ---
 
-## 16. Deployment to Azure
+## 16. Free-tier demo deployment
 
-[infrastructure/azure](infrastructure/azure) provisions the following with
-OpenTofu/Terraform:
+The current deployment target is a **Render free web service** for the .NET API
+and **Cloudflare Pages** for the static React frontend. The Render Blueprint is
+[`render.yaml`](render.yaml); Cloudflare Pages Functions proxy `/api`, `/hubs`,
+and `/mcp` through the same Pages origin so the refresh cookie and SignalR
+requests remain same-origin.
 
-```mermaid
-flowchart LR
-    subgraph RG["Azure resource group"]
-        subgraph VNet["Virtual network"]
-            subgraph CAE["Container Apps environment"]
-                FE["frontend"]
-                APIc["api"]
-                WK["worker"]
-                EMB["embeddings"]
-                MIG["migrate (job)"]
-            end
-            PG[("PostgreSQL Flexible Server<br/>private, pgvector")]
-            RC[("Azure Cache for Redis<br/>private endpoint")]
-            ST[("Storage account<br/>documents, private endpoint")]
-        end
-        KV["Key Vault<br/>DB/Redis connections,<br/>JWT key, encryption key"]
-        ACR["Container Registry"]
-        AI["App Insights + Log Analytics"]
-    end
-    FE --> APIc
-    APIc & WK --> PG & RC & ST & EMB
-    CAE -. secrets .-> KV
-    CAE -. images .-> ACR
-    CAE -. telemetry .-> AI
-```
+### Setup
 
-Secrets such as the database password, JWT key and encryption key are generated
-by Terraform and stored in Key Vault. See
-[infrastructure/azure/README.md](infrastructure/azure/README.md) for variables
-and steps. Azure deployment is **not yet verified**.
+1. Create a Cloudflare Pages project named `toolmesh-web` from this repository.
+   Set the root directory to `frontend`, the build command to
+   `npm ci && npm run build`, and the output directory to `dist`. The
+   [`frontend/wrangler.toml`](frontend/wrangler.toml) configures the Pages
+   project and Functions build.
+2. Create an R2 bucket and a scoped S3 API token. R2 is used through the
+   application's MinIO-compatible S3 client; bucket data is separate from the
+   Render service's ephemeral filesystem.
+3. In Render, create a Blueprint from this repository's `render.yaml` and use
+   its free plans. When prompted, set the R2 endpoint, access key, secret key,
+   bucket name, and the Pages URL for `Auth__FrontendBaseUrl` and
+   `Integrations__FrontendCallbackUri`.
+4. After Render creates the API, set the Pages environment variable
+   `RENDER_API_ORIGIN` to the API's HTTPS origin (for example,
+   `https://toolmesh-api.onrender.com`) and redeploy Pages.
+5. Verify the API at `/api/v1/health/ready` through the Pages origin. A sleeping
+   Render service can take about a minute to wake up.
+
+The Render service applies EF migrations at startup. This is enabled only for
+the Render demo; production deployments should use a separate migration job.
+
+### Free-tier limitations
+
+This is a best-effort **demo**, not a production deployment or a guarantee of
+zero charges. Render free web services sleep after 15 minutes without traffic,
+have ephemeral local filesystems, and limited compute. Render free Postgres is
+limited to 1 GB and expires after 30 days; free Key Value has 25 MB and does not
+persist across restarts. Watch provider quotas and billing controls.
+
+The free Blueprint does not run the background worker, embeddings model, or
+chat model. As a result, queued document indexing and source synchronization,
+retrieval answers, and agent chat are unavailable. Email delivery also needs a
+separately configured SMTP provider. Do not upload important or sensitive data
+to this demo.
+
+The previous Azure deployment workflow was removed to prevent accidental
+provisioning. The OpenTofu configuration remains under
+[`infrastructure/azure`](infrastructure/azure) as a legacy reference; see its
+[README](infrastructure/azure/README.md) for Azure-specific prerequisites and
+cost warnings.
 
 ---
 

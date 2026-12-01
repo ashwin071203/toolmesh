@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Npgsql;
 using ToolMesh.Application;
 using ToolMesh.Infrastructure;
 
@@ -12,6 +13,36 @@ namespace ToolMesh.Tests;
 /// </summary>
 public sealed class LocalRuntimeWiringTests
 {
+    [Fact]
+    public void Render_postgres_url_is_normalized_for_npgsql()
+    {
+        var connectionString = DependencyInjection.NormalizePostgresConnectionString(
+            "postgresql://tool%40mesh:pass%3Aword@db.example:5432/toolmesh?sslmode=require");
+        var options = new NpgsqlConnectionStringBuilder(connectionString);
+
+        Assert.Equal("db.example", options.Host);
+        Assert.Equal(5432, options.Port);
+        Assert.Equal("toolmesh", options.Database);
+        Assert.Equal("tool@mesh", options.Username);
+        Assert.Equal("pass:word", options.Password);
+        Assert.Equal(SslMode.Require, options.SslMode);
+    }
+
+    [Fact]
+    public void Render_redis_url_is_parsed_for_stackexchange_redis()
+    {
+        var options = DependencyInjection.ParseRedisConnectionString(
+            "rediss://default:cache%3Asecret@cache.example:6380");
+
+        Assert.Contains(options.EndPoints, endpoint =>
+            endpoint is System.Net.DnsEndPoint dnsEndpoint &&
+            dnsEndpoint.Host == "cache.example" &&
+            dnsEndpoint.Port == 6380);
+        Assert.Equal("default", options.User);
+        Assert.Equal("cache:secret", options.Password);
+        Assert.True(options.Ssl);
+    }
+
     [Theory]
     [InlineData("http://localhost:9000", "localhost:9000", false)]
     [InlineData("https://storage.example.com", "storage.example.com", true)]

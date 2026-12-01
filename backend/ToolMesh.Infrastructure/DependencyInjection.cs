@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Minio;
+using Npgsql;
 using Pgvector.EntityFrameworkCore;
 using StackExchange.Redis;
 using ToolMesh.Application;
@@ -24,10 +25,12 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var postgresConnectionString = configuration.GetConnectionString("Postgres")
-            ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required.");
-        var redisConnectionString = configuration["Redis:ConnectionString"]
-            ?? throw new InvalidOperationException("Redis:ConnectionString is required.");
+        var postgresConnectionString = NormalizePostgresConnectionString(
+            configuration.GetConnectionString("Postgres")
+                ?? throw new InvalidOperationException("ConnectionStrings:Postgres is required."));
+        var redisConfiguration = ParseRedisConnectionString(
+            configuration["Redis:ConnectionString"]
+                ?? throw new InvalidOperationException("Redis:ConnectionString is required."));
 
         services.AddOptions<JwtOptions>()
             .BindConfiguration("Jwt");
@@ -132,9 +135,11 @@ public static class DependencyInjection
         {
             var (minioHost, minioUseSsl) = ParseMinioEndpoint(
                 configuration["Storage:Minio:Endpoint"] ?? "http://localhost:9000");
+            var minioRegion = configuration["Storage:Minio:Region"];
             services.AddSingleton<IMinioClient>(_ => new MinioClient()
                 .WithEndpoint(minioHost)
                 .WithSSL(minioUseSsl)
+                .WithRegion(string.IsNullOrWhiteSpace(minioRegion) ? "us-east-1" : minioRegion)
                 .WithCredentials(
                     configuration["Storage:Minio:AccessKey"] ?? "toolmesh-local",
                     configuration["Storage:Minio:SecretKey"] ?? "toolmesh-local-password")
@@ -297,13 +302,108 @@ public static class DependencyInjection
 
         services.AddSingleton<IConnectionMultiplexer>(_ =>
         {
-            var options = ConfigurationOptions.Parse(redisConnectionString);
-            options.AbortOnConnectFail = false;
-            options.ConnectRetry = 1;
-            return ConnectionMultiplexer.Connect(options);
+            redisConfiguration.AbortOnConnectFail = false;
+            redisConfiguration.ConnectRetry = 1;
+            return ConnectionMultiplexer.Connect(redisConfiguration);
         });
 
         return services;
+    }
+
+    internal static string NormalizePostgresConnectionString(string connectionString)
+    {
+        if (!connectionString.Contains("://", StringComparison.Ordinal))
+        {
+            return connectionString;
+        }
+
+        if (!Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) ||
+            uri.Scheme is not ("postgres" or "postgresql") ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            string.IsNullOrWhiteSpace(uri.AbsolutePath.Trim('/')))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:Postgres must be a PostgreSQL connection string or URL.");
+        }
+
+        var credentials = uri.UserInfo.Split(':', 2);
+        if (credentials.Length != 2)
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:Postgres URL must include a username and password.");
+        }
+
+        var builder = new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.IsDefaultPort ? 5432 : uri.Port,
+            Database = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/')),
+            Username = Uri.UnescapeDataString(credentials[0]),
+            Password = Uri.UnescapeDataString(credentials[1]),
+        };
+
+        foreach (var parameter in uri.Query.TrimStart('?').Split(
+                     '&',
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pair = parameter.Split('=', 2);
+            var name = Uri.UnescapeDataString(pair[0]);
+            if (!string.Equals(name, "sslmode", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "ConnectionStrings:Postgres URL contains an unsupported query parameter.");
+            }
+
+            var value = pair.Length == 2 ? Uri.UnescapeDataString(pair[1]) : string.Empty;
+            if (!Enum.TryParse<SslMode>(value, true, out var sslMode))
+            {
+                throw new InvalidOperationException(
+                    "ConnectionStrings:Postgres URL contains an invalid sslmode.");
+            }
+
+            builder.SslMode = sslMode;
+        }
+
+        return builder.ConnectionString;
+    }
+
+    internal static ConfigurationOptions ParseRedisConnectionString(string connectionString)
+    {
+        if (!connectionString.Contains("://", StringComparison.Ordinal))
+        {
+            return ConfigurationOptions.Parse(connectionString);
+        }
+
+        if (!Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) ||
+            uri.Scheme is not ("redis" or "rediss") ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            uri.AbsolutePath is not ("" or "/") ||
+            !string.IsNullOrEmpty(uri.Query) ||
+            !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw new InvalidOperationException(
+                "Redis:ConnectionString must be a Redis connection string or redis(s) URL.");
+        }
+
+        var options = new ConfigurationOptions();
+        options.EndPoints.Add(uri.Host, uri.IsDefaultPort ? 6379 : uri.Port);
+        options.Ssl = uri.Scheme == "rediss";
+
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+        {
+            var credentials = uri.UserInfo.Split(':', 2);
+            if (credentials.Length == 2)
+            {
+                options.User = Uri.UnescapeDataString(credentials[0]);
+                options.Password = Uri.UnescapeDataString(credentials[1]);
+            }
+            else
+            {
+                options.Password = Uri.UnescapeDataString(credentials[0]);
+            }
+        }
+
+        return options;
     }
 
     /// <summary>

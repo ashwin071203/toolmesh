@@ -1,0 +1,60 @@
+services:
+  - type: web
+    name: toolmesh-api
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: infrastructure/docker/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: HOSTING_PROVIDER
+        value: render
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Database__ApplyMigrationsOnStartup
+        value: "true"
+      - key: ConnectionStrings__Postgres
+        fromDatabase:
+          name: toolmesh-free-db
+          property: connectionString
+      - key: Redis__ConnectionString
+        fromService:
+          type: keyvalue
+          name: toolmesh-free-redis
+          property: connectionString
+      - key: Jwt__Key
+        generateValue: true
+      - key: IntegrationCredentials__EncryptionKey
+        generateValue: true
+      - key: Storage__Provider
+        value: Minio
+      - key: Storage__Minio__Endpoint
+        sync: false
+      - key: Storage__Minio__AccessKey
+        sync: false
+      - key: Storage__Minio__SecretKey
+        sync: false
+      - key: Storage__Minio__Bucket
+        sync: false
+      - key: Storage__Minio__Region
+        value: auto
+      - key: Auth__FrontendBaseUrl
+        sync: false
+      - key: Integrations__FrontendCallbackUri
+        sync: false
+
+  - type: keyvalue
+    name: toolmesh-free-redis
+    region: oregon
+    plan: free
+    maxmemoryPolicy: noeviction
+    persistenceMode: off
+    ipAllowList: []
+
+databases:
+  - name: toolmesh-free-db
+    region: oregon
+    plan: free
+    databaseName: toolmesh
+    user: toolmesh
