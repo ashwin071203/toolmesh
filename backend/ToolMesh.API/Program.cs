@@ -23,6 +23,7 @@ using ToolMesh.API.Middleware;
 using ToolMesh.API.Services;
 using ToolMesh.Application;
 using ToolMesh.Infrastructure;
+using ToolMesh.Infrastructure.Background;
 using ToolMesh.Infrastructure.Persistence;
 using ToolMesh.Infrastructure.Telemetry;
 using ToolMesh.Application.Interfaces;
@@ -111,6 +112,13 @@ builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHostedService<McpServerLifecycleHostedService>();
+// Single-service deployments (the free Render demo) have no separate worker process, so the
+// API can host the knowledge ingestion, source sync and recovery loop itself.
+if (builder.Configuration.GetValue<bool>("Workers:RunInApi"))
+{
+    builder.Services.AddHostedService<BackgroundJobWorker>();
+}
+
 builder.Services.AddMcpServer()
     .WithHttpTransport(options => { options.Stateless = true; })
     .WithListToolsHandler(McpGatewayProtocolHandlers.ListToolsAsync)

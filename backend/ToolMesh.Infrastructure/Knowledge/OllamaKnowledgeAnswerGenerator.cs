@@ -165,24 +165,16 @@ public sealed partial class OllamaKnowledgeAnswerGenerator(
         CancellationToken cancellationToken,
         double? temperature = null)
     {
-        OllamaChatResponse? result;
+        string? rawContent;
         try
         {
-            using var response = await httpClient.PostAsJsonAsync(
-                "api/chat",
-                new
-                {
-                    model = configuration["Knowledge:Chat:Model"] ?? "llama3.2",
-                    messages = messages.Select(message => new { role = message.Role, content = message.Content }),
-                    stream = false,
-                    options = temperature is null
-                        ? (object)new { num_predict = maximumTokens }
-                        : new { num_predict = maximumTokens, temperature },
-                },
+            rawContent = await KnowledgeChatClient.CompleteAsync(
+                httpClient,
+                configuration,
+                messages.Select(message => (message.Role, message.Content)),
+                maximumTokens,
+                temperature,
                 cancellationToken);
-            response.EnsureSuccessStatusCode();
-            result = await response.Content.ReadFromJsonAsync<OllamaChatResponse>(
-                cancellationToken: cancellationToken);
         }
         catch (HttpRequestException exception)
         {
@@ -197,7 +189,7 @@ public sealed partial class OllamaKnowledgeAnswerGenerator(
             throw new IOException("The configured answer model returned invalid data.", exception);
         }
 
-        var content = result?.Message?.Content?.Trim();
+        var content = rawContent?.Trim();
         if (string.IsNullOrWhiteSpace(content))
         {
             throw new IOException("The configured answer model returned an empty response.");
@@ -218,6 +210,4 @@ public sealed partial class OllamaKnowledgeAnswerGenerator(
     private static partial Regex WhitespaceBeforePunctuationRegex();
 
     private sealed record ChatMessage(string Role, string Content);
-    private sealed record OllamaChatResponse(OllamaChatMessage? Message);
-    private sealed record OllamaChatMessage(string? Content);
 }

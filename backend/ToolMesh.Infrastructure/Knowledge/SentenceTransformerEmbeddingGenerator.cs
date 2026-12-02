@@ -31,17 +31,9 @@ public sealed class SentenceTransformerEmbeddingGenerator(
             float[][]? values;
             try
             {
-                using var response = await httpClient.PostAsJsonAsync(
-                    "embed",
-                    // Small sentence-transformer models accept a limited number of tokens
-                    // (256 for all-MiniLM-L6-v2). Truncating keeps an unusually dense chunk
-                    // (code, tables, URLs) from failing the whole document; chunking keeps
-                    // ordinary prose well under the limit so nothing meaningful is dropped.
-                    new { inputs = batch, truncate = true },
-                    cancellationToken);
-                response.EnsureSuccessStatusCode();
-                values = await response.Content.ReadFromJsonAsync<float[][]>(
-                    cancellationToken: cancellationToken);
+                values = IsCloudflare
+                    ? await EmbedWithCloudflareAsync(batch, cancellationToken)
+                    : await EmbedWithTextEmbeddingsInferenceAsync(batch, cancellationToken);
             }
             catch (HttpRequestException exception)
             {
@@ -76,4 +68,46 @@ public sealed class SentenceTransformerEmbeddingGenerator(
 
         return vectors;
     }
+
+    private bool IsCloudflare =>
+        string.Equals(options.Protocol, "cloudflare", StringComparison.OrdinalIgnoreCase);
+
+    private async Task<float[][]?> EmbedWithTextEmbeddingsInferenceAsync(
+        string[] batch,
+        CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.PostAsJsonAsync(
+            "embed",
+            // Small sentence-transformer models accept a limited number of tokens
+            // (256 for all-MiniLM-L6-v2). Truncating keeps an unusually dense chunk
+            // (code, tables, URLs) from failing the whole document; chunking keeps
+            // ordinary prose well under the limit so nothing meaningful is dropped.
+            new { inputs = batch, truncate = true },
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<float[][]>(
+            cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Cloudflare Workers AI: POST {endpoint}{modelId} with {"text":[...]} returns
+    /// {"result":{"data":[[...]]}}. The endpoint is .../accounts/{accountId}/ai/run/.
+    /// </summary>
+    private async Task<float[][]?> EmbedWithCloudflareAsync(
+        string[] batch,
+        CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.PostAsJsonAsync(
+            ModelId,
+            new { text = batch },
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<CloudflareEmbeddingResponse>(
+            cancellationToken: cancellationToken);
+        return result?.Result?.Data;
+    }
+
+    private sealed record CloudflareEmbeddingResponse(CloudflareEmbeddingResult? Result);
+
+    private sealed record CloudflareEmbeddingResult(float[][]? Data);
 }

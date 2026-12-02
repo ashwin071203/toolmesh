@@ -149,10 +149,15 @@ public static class DependencyInjection
                     serviceProvider.GetRequiredService<IMinioClient>(),
                     configuration["Storage:Minio:Bucket"] ?? "toolmesh-documents"));
         }
+        else if (string.Equals(objectStorageProvider, "Database", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton(_ => NpgsqlDataSource.Create(postgresConnectionString));
+            services.AddScoped<IObjectStorage, PostgresObjectStorage>();
+        }
         else
         {
             throw new InvalidOperationException(
-                "Storage:Provider must be either Minio or AzureBlob.");
+                "Storage:Provider must be Minio, AzureBlob or Database.");
         }
 
         services.AddScoped<IAuthenticationService, AuthenticationService>();
@@ -180,12 +185,14 @@ public static class DependencyInjection
             var endpoint = configuration["Knowledge:Embeddings:Endpoint"] ?? "http://localhost:8081/";
             client.BaseAddress = new Uri(endpoint);
             client.Timeout = TimeSpan.FromMinutes(2);
+            AddBearerToken(client, configuration["Knowledge:Embeddings:ApiKey"]);
         });
         services.AddHttpClient<IKnowledgeAnswerGenerator, OllamaKnowledgeAnswerGenerator>(client =>
         {
             var endpoint = configuration["Knowledge:Chat:Endpoint"] ?? "http://localhost:11434/";
             client.BaseAddress = new Uri(endpoint);
             client.Timeout = TimeSpan.FromMinutes(2);
+            AddBearerToken(client, configuration["Knowledge:Chat:ApiKey"]);
         });
         services.AddHttpClient("AgentChat", client =>
         {
@@ -196,6 +203,7 @@ public static class DependencyInjection
             var endpoint = configuration["Knowledge:Chat:Endpoint"] ?? "http://localhost:11434/";
             client.BaseAddress = new Uri(endpoint);
             client.Timeout = TimeSpan.FromMinutes(1);
+            AddBearerToken(client, configuration["Knowledge:Chat:ApiKey"]);
         });
         services.AddHttpClient<IKnowledgeReranker, HuggingFaceTextReranker>(client =>
         {
@@ -308,6 +316,15 @@ public static class DependencyInjection
         });
 
         return services;
+    }
+
+    private static void AddBearerToken(HttpClient client, string? apiKey)
+    {
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            client.DefaultRequestHeaders.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        }
     }
 
     internal static string NormalizePostgresConnectionString(string connectionString)

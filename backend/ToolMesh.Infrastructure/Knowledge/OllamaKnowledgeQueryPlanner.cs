@@ -38,30 +38,19 @@ public sealed class OllamaKnowledgeQueryPlanner(
                 hit.DocumentName,
                 Excerpt = hit.Excerpt.Length > 300 ? hit.Excerpt[..300] : hit.Excerpt
             }));
-        RefinementResponse? result;
+        string? content;
         try
         {
-            using var response = await httpClient.PostAsJsonAsync(
-                "api/chat",
-                new
-                {
-                    model = configuration["Knowledge:Chat:Model"] ?? "llama3.2",
-                    messages = new[]
-                    {
-                        new { role = "system", content = SystemPrompt },
-                        new
-                        {
-                            role = "user",
-                            content = $"Question:\n{question}\n\nInitial evidence JSON:\n{evidence}"
-                        }
-                    },
-                    stream = false,
-                    options = new { num_predict = 128 }
-                },
+            content = await KnowledgeChatClient.CompleteAsync(
+                httpClient,
+                configuration,
+                [
+                    ("system", SystemPrompt),
+                    ("user", $"Question:\n{question}\n\nInitial evidence JSON:\n{evidence}"),
+                ],
+                maximumTokens: 128,
+                temperature: null,
                 cancellationToken);
-            response.EnsureSuccessStatusCode();
-            result = await response.Content.ReadFromJsonAsync<RefinementResponse>(
-                cancellationToken: cancellationToken);
         }
         catch (HttpRequestException exception)
         {
@@ -76,7 +65,6 @@ public sealed class OllamaKnowledgeQueryPlanner(
             throw new IOException("The query-planning model returned invalid data.", exception);
         }
 
-        var content = result?.Message?.Content;
         if (string.IsNullOrWhiteSpace(content) || content.Length > MaximumResponseCharacters)
         {
             throw new IOException("The query-planning model returned an invalid response.");
@@ -95,8 +83,6 @@ public sealed class OllamaKnowledgeQueryPlanner(
         }
     }
 
-    private sealed record RefinementResponse(RefinementMessage? Message);
-    private sealed record RefinementMessage(string? Content);
 
     private sealed record QueryPlan(
         [property: JsonPropertyName("queries")] List<string>? Queries);

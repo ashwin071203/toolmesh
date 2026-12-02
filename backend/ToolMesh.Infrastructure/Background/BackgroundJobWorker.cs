@@ -9,11 +9,11 @@ using StackExchange.Redis;
 using ToolMesh.Application.Interfaces;
 using ToolMesh.Application.Telemetry;
 
-namespace ToolMesh.Workers;
+namespace ToolMesh.Infrastructure.Background;
 
-public sealed class Worker(
+public sealed class BackgroundJobWorker(
     IServiceScopeFactory scopeFactory,
-    ILogger<Worker> logger,
+    ILogger<BackgroundJobWorker> logger,
     IConfiguration configuration) : BackgroundService
 {
     private const int AuditRetentionBatchSize = 5_000;
