@@ -100,6 +100,86 @@ public sealed class HostedKnowledgeProtocolTests
         Assert.Equal("system", sentBody.RootElement.GetProperty("messages")[0].GetProperty("role").GetString());
     }
 
+    [Fact]
+    public async Task Rate_limited_chat_call_waits_for_the_advertised_reset_and_retries()
+    {
+        var calls = 0;
+        var waits = new List<TimeSpan>();
+        var client = new HttpClient(new StubHandler(_ =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                limited.Headers.Add("x-ratelimit-reset-tokens", "667ms");
+                return Task.FromResult(limited);
+            }
+
+            return Task.FromResult(Json("{}"));
+        }))
+        {
+            BaseAddress = new Uri("https://api.groq.com/openai/"),
+        };
+
+        using var response = await KnowledgeChatClient.PostWithRateLimitRetryAsync(
+            client,
+            "v1/chat/completions",
+            new { model = "m" },
+            CancellationToken.None,
+            (wait, _) =>
+            {
+                waits.Add(wait);
+                return Task.CompletedTask;
+            });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, calls);
+        Assert.Equal(TimeSpan.FromMilliseconds(917), Assert.Single(waits));
+    }
+
+    [Fact]
+    public async Task Persistent_rate_limit_stops_after_the_maximum_attempts()
+    {
+        var calls = 0;
+        var client = new HttpClient(new StubHandler(_ =>
+        {
+            calls++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+        }))
+        {
+            BaseAddress = new Uri("https://api.groq.com/openai/"),
+        };
+
+        using var response = await KnowledgeChatClient.PostWithRateLimitRetryAsync(
+            client,
+            "v1/chat/completions",
+            new { model = "m" },
+            CancellationToken.None,
+            (_, _) => Task.CompletedTask);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal(KnowledgeChatClient.MaximumAttempts, calls);
+    }
+
+    [Theory]
+    [InlineData("667ms", 667)]
+    [InlineData("7.66s", 7660)]
+    [InlineData("1m2.5s", 62500)]
+    public void Groq_reset_durations_are_parsed(string value, int expectedMilliseconds)
+    {
+        Assert.True(KnowledgeChatClient.TryParseGroqDuration(value, out var duration));
+        Assert.Equal(expectedMilliseconds, (int)Math.Round(duration.TotalMilliseconds));
+    }
+
+    [Fact]
+    public void Retry_delay_is_capped()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.Add("x-ratelimit-reset-tokens", "45s");
+
+        Assert.Equal(KnowledgeChatClient.MaximumRetryDelay, KnowledgeChatClient.GetRetryDelay(response, 1));
+    }
+
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
