@@ -140,6 +140,18 @@ public sealed partial class SemanticKernelAgentExecutionEngine(
                 await stepUpdated(step, cancellationToken);
                 evidence.Add(CreateSafeEvidence(sequence, plannedStep.OperationType, result));
             }
+            catch (Exception exception) when (plannedStep.OperationType == "knowledge" &&
+                IsKnowledgeServiceUnavailable(exception, cancellationToken))
+            {
+                // Deployments without the embeddings/answer services (for example the free
+                // demo tier) should still let the agent reply, stating that search failed.
+                step.Status = "Failed";
+                step.ErrorCode = "knowledge_unavailable";
+                step.ResultSummary = KnowledgeUnavailableEvidence;
+                step.CompletedAtUtc = DateTime.UtcNow;
+                await stepUpdated(step, CancellationToken.None);
+                evidence.Add(CreateSafeEvidence(sequence, plannedStep.OperationType, KnowledgeUnavailableEvidence));
+            }
             catch (OperationCanceledException)
             {
                 step.Status = "Cancelled";
@@ -173,6 +185,21 @@ public sealed partial class SemanticKernelAgentExecutionEngine(
             cancellationToken);
         return RedactAndLimit(response.Trim(), 12_000);
     }
+
+    internal const string KnowledgeUnavailableEvidence =
+        "Workspace knowledge search is currently unavailable, so no documents were searched. " +
+        "Reply helpfully to the user's message and say that document search is unavailable " +
+        "if the request needed workspace documents.";
+
+    /// <summary>
+    /// True when a knowledge step failed because the embeddings or answer service could not be
+    /// reached or timed out, rather than because the caller cancelled the execution.
+    /// </summary>
+    internal static bool IsKnowledgeServiceUnavailable(
+        Exception exception,
+        CancellationToken cancellationToken) =>
+        exception is HttpRequestException ||
+        exception is TaskCanceledException && !cancellationToken.IsCancellationRequested;
 
     private static bool MatchesPlanStep(AgentExecutionStep savedStep, AgentPlanStep plannedStep) =>
         savedStep.OperationType == plannedStep.OperationType &&
