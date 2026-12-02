@@ -180,6 +180,105 @@ public sealed class HostedKnowledgeProtocolTests
         Assert.Equal(KnowledgeChatClient.MaximumRetryDelay, KnowledgeChatClient.GetRetryDelay(response, 1));
     }
 
+    [Theory]
+    [InlineData("1: YES\n2: YES", true)]
+    [InlineData("1: YES\n2: NO", false)]
+    [InlineData("1: YES", false)]
+    [InlineData("1. yes\n2) Yes", true)]
+    [InlineData("1: YES\n1: NO\n2: YES", false)]
+    [InlineData("YES", false)]
+    public void Batch_verdict_requires_every_statement_to_be_yes(string verdict, bool expected)
+    {
+        Assert.Equal(expected, OllamaKnowledgeAnswerGenerator.AllStatementsSupported(verdict, 2));
+    }
+
+    [Fact]
+    public async Task OpenAi_protocol_verifies_all_sentences_in_one_call()
+    {
+        var calls = 0;
+        string? userPrompt = null;
+        var handler = new StubHandler(async request =>
+        {
+            calls++;
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            userPrompt = body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString();
+            return Json("""{"choices":[{"message":{"content":"1: YES\n2: YES"}}]}""");
+        });
+        var generator = CreateAnswerGenerator(handler, protocol: "openai");
+
+        var supported = await generator.VerifyEvidenceAsync(
+            "What is QRious?",
+            "QRious is an event networking app [C1]. Attendees scan one QR code [C2].",
+            [Citation("C1", "QRious is a networking platform for live events."), Citation("C2", "Attendees scan the QR code.")],
+            CancellationToken.None);
+
+        Assert.True(supported);
+        Assert.Equal(1, calls);
+        Assert.Contains("1. (passages: C1) QRious is an event networking app.", userPrompt);
+        Assert.Contains("[C2]\nAttendees scan the QR code.", userPrompt);
+    }
+
+    [Fact]
+    public async Task OpenAi_protocol_batch_verification_fails_closed_on_uncited_sentence()
+    {
+        var calls = 0;
+        var generator = CreateAnswerGenerator(
+            new StubHandler(_ =>
+            {
+                calls++;
+                return Task.FromResult(Json("""{"choices":[{"message":{"content":"1: YES\n2: YES"}}]}"""));
+            }),
+            protocol: "openai");
+
+        var supported = await generator.VerifyEvidenceAsync(
+            "What is QRious?",
+            "QRious is an event networking app [C1]. It is very popular.",
+            [Citation("C1", "QRious is a networking platform for live events.")],
+            CancellationToken.None);
+
+        Assert.False(supported);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task Ollama_protocol_still_verifies_each_sentence_separately()
+    {
+        var calls = 0;
+        var generator = CreateAnswerGenerator(
+            new StubHandler(_ =>
+            {
+                calls++;
+                return Task.FromResult(Json("""{"message":{"content":"YES"}}"""));
+            }),
+            protocol: null);
+
+        var supported = await generator.VerifyEvidenceAsync(
+            "What is QRious?",
+            "QRious is an event networking app [C1]. Attendees scan one QR code [C2].",
+            [Citation("C1", "QRious is a networking platform for live events."), Citation("C2", "Attendees scan the QR code.")],
+            CancellationToken.None);
+
+        Assert.True(supported);
+        Assert.Equal(2, calls);
+    }
+
+    private static OllamaKnowledgeAnswerGenerator CreateAnswerGenerator(HttpMessageHandler handler, string? protocol)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Knowledge:Chat:Protocol"] = protocol,
+                ["Knowledge:Chat:Model"] = "test-model",
+            })
+            .Build();
+        return new OllamaKnowledgeAnswerGenerator(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.groq.com/openai/") },
+            configuration);
+    }
+
+    private static KnowledgeCitationDto Citation(string id, string excerpt) =>
+        new(id, Guid.NewGuid(), "document", "source", "QRious README", 0, excerpt, null);
+
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 

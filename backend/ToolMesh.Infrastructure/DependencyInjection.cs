@@ -47,7 +47,8 @@ public static class DependencyInjection
             retrievalOptions.KeywordWeight is <= 0 or > 10 ||
             retrievalOptions.SemanticWeight is <= 0 or > 10 ||
             retrievalOptions.MinimumResultsBeforeRefinement is < 1 or > 8 ||
-            retrievalOptions.MaximumRefinementQueries is < 0 or > 2)
+            retrievalOptions.MaximumRefinementQueries is < 0 or > 2 ||
+            retrievalOptions.MaximumContextCharacters is < 1_000 or > 32_000)
         {
             throw new InvalidOperationException(
                 "Knowledge retrieval options must use bounded candidate, rank, and weight values.");

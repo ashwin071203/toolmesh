@@ -16,7 +16,6 @@ public sealed partial class KnowledgeAnswerService(
 {
     private const int MaximumQuestionLength = 200;
     private const int MaximumCitations = 8;
-    private const int MaximumContextCharacters = 8_000;
     private const string InsufficientEvidenceMarker = "INSUFFICIENT_EVIDENCE";
     private const string InsufficientEvidenceAnswer =
         "I couldn't find indexed evidence in this workspace to answer that question.";
@@ -113,7 +112,7 @@ public sealed partial class KnowledgeAnswerService(
                 await RecordTraceAsync(
                     userId,
                     workspaceId,
-                    BuildCitations(initialHits, MaximumContextCharacters),
+                    BuildCitations(initialHits, retrievalOptions.MaximumContextCharacters),
                     isGrounded: false,
                     resultCode: ModelUnavailableResult,
                     cancellationToken: cancellationToken);
@@ -124,7 +123,7 @@ public sealed partial class KnowledgeAnswerService(
                 await RecordTraceAsync(
                     userId,
                     workspaceId,
-                    BuildCitations(initialHits, MaximumContextCharacters),
+                    BuildCitations(initialHits, retrievalOptions.MaximumContextCharacters),
                     isGrounded: false,
                     resultCode: ModelUnavailableResult,
                     cancellationToken: cancellationToken);
@@ -167,7 +166,7 @@ public sealed partial class KnowledgeAnswerService(
                     await RecordTraceAsync(
                         userId,
                         workspaceId,
-                        BuildCitations(partialResults, MaximumContextCharacters),
+                        BuildCitations(partialResults, retrievalOptions.MaximumContextCharacters),
                         isGrounded: false,
                         resultCode: RetrievalUnavailableResult,
                         cancellationToken: cancellationToken);
@@ -182,7 +181,7 @@ public sealed partial class KnowledgeAnswerService(
                     await RecordTraceAsync(
                         userId,
                         workspaceId,
-                        BuildCitations(partialResults, MaximumContextCharacters),
+                        BuildCitations(partialResults, retrievalOptions.MaximumContextCharacters),
                         isGrounded: false,
                         resultCode: RetrievalUnavailableResult,
                         cancellationToken: cancellationToken);
@@ -195,7 +194,7 @@ public sealed partial class KnowledgeAnswerService(
             retrievalSets,
             retrievalOptions.ReciprocalRankConstant,
             MaximumCitations);
-        var citations = BuildCitations(hits, MaximumContextCharacters);
+        var citations = BuildCitations(hits, retrievalOptions.MaximumContextCharacters);
         if (citations.Count == 0)
         {
             return await RecordAnswerAsync(
