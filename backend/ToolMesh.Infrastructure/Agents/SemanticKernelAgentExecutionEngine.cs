@@ -197,9 +197,17 @@ public sealed partial class SemanticKernelAgentExecutionEngine(
     /// </summary>
     internal static bool IsKnowledgeServiceUnavailable(
         Exception exception,
-        CancellationToken cancellationToken) =>
-        exception is HttpRequestException ||
-        exception is TaskCanceledException && !cancellationToken.IsCancellationRequested;
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        // The knowledge clients wrap transport failures and timeouts in IOException.
+        var transportFailure = exception is IOException { InnerException: { } inner } ? inner : exception;
+        return transportFailure is HttpRequestException or OperationCanceledException;
+    }
 
     private static bool MatchesPlanStep(AgentExecutionStep savedStep, AgentPlanStep plannedStep) =>
         savedStep.OperationType == plannedStep.OperationType &&
